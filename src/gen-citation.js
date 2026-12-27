@@ -81,15 +81,26 @@ export const genCitation = (
       ),
     ]
   } else if (linkCitations && citationFormat === 'numeric') {
-    // e.g. [1, 2]
-    let i = 0
-    const refIds = entries.map((e) => e.id)
+    // e.g. [1, 2] or [1, p. 3]
+    // List the numbers of each entry in the order of the output. Only the citation number is
+    // linked, which comes after the numbers in the prefix and before those in the locator.
+    const { sortedItems } = citeproc.registry.citationreg.citationById[key]
+    let numbers = sortedItems.flatMap(([, entry]) => {
+      const citationNumberIndex = (entry.prefix?.match(/\d+/g) ?? []).length
+      return (citeproc.makeCitationCluster([entry]).match(/\d+/g) ?? []).map((value, i) => ({
+        value,
+        refId: i === citationNumberIndex ? entry.id.toLowerCase() : undefined,
+      }))
+    })
     const output = citationText.replace(/\d+/g, function (d) {
-      const refId = refIds[i].toLowerCase()
+      // Styles can leave out numbers by collapsing a range, e.g. 1-3
+      const index = numbers.findIndex(({ value }) => value === d)
+      if (index === -1) return d
+      const { refId } = numbers[index]
+      numbers = numbers.slice(index + 1)
+      if (!refId) return d
       const tooltipAttr = showTooltips ? ` ${tooltipAttribute}="${tooltipMap[refId]}"` : ''
-      const url = `<a href="#bib-${refId}"${tooltipAttr}>${d}</a>`
-      i++
-      return url
+      return `<a href="#bib-${refId}"${tooltipAttr}>${d}</a>`
     })
 
     return [
