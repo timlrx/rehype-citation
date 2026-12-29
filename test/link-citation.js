@@ -5,6 +5,7 @@ import dedent from 'dedent'
 import rehypeCitation from '../index.js'
 
 const bibliography = './test/references-data.bib'
+const collapsedBibliography = './test/collapsed-authors.bib'
 
 const processHtml = (html, options, input = bibliography) => {
   return rehype()
@@ -100,5 +101,70 @@ rehypeCitationTest('multiple citations for author-date style which does not sort
   const expected = dedent`<div><span class="" id="citation--xie2016--nash1950--1">(<a href="#bib-xie2016">Xie 2016</a>; <a href="#bib-nash1950">Nash 1950</a>)</span></div>`
   assert.is(result, expected)
 })
+
+rehypeCitationTest(
+  'links APA citations whose different author lists collapse to the same label',
+  async () => {
+    const result = await processHtml(
+      dedent`<div>[@collapsed2025; @collapsed2026]</div>`,
+      {
+        csl: 'apa',
+        suppressBibliography: true,
+        linkCitations: true,
+      },
+      collapsedBibliography
+    )
+    const expected = dedent`<div><span class="" id="citation--collapsed2025--collapsed2026--1">(<a href="#bib-collapsed2025">Doe et al., 2025</a>, <a href="#bib-collapsed2026">2026</a>)</span></div>`
+    assert.is(result, expected)
+  }
+)
+
+rehypeCitationTest(
+  'links collapsed APA citations in citation order rather than bibliography order',
+  async () => {
+    const result = await processHtml(
+      dedent`<div>[@collapsed2026; @collapsed2024; @collapsed2025]</div>`,
+      {
+        csl: 'apa',
+        suppressBibliography: true,
+        linkCitations: true,
+      },
+      collapsedBibliography
+    )
+    const expected = dedent`<div><span class="" id="citation--collapsed2026--collapsed2024--collapsed2025--1">(<a href="#bib-collapsed2024">Doe et al., 2024</a>, <a href="#bib-collapsed2025">2025</a>, <a href="#bib-collapsed2026">2026</a>)</span></div>`
+    assert.is(result, expected)
+  }
+)
+
+rehypeCitationTest('keeps a locator outside collapsed APA citation links', async () => {
+  const result = await processHtml(
+    dedent`<div>[@collapsed2025, p. 3; @collapsed2026]</div>`,
+    {
+      csl: 'apa',
+      suppressBibliography: true,
+      linkCitations: true,
+    },
+    collapsedBibliography
+  )
+  const expected = dedent`<div><span class="" id="citation--collapsed2025--collapsed2026--1">(<a href="#bib-collapsed2025">Doe et al., 2025</a>, p. 3, <a href="#bib-collapsed2026">2026</a>)</span></div>`
+  assert.is(result, expected)
+})
+
+rehypeCitationTest(
+  'links collapsed APA citations that are followed by another author',
+  async () => {
+    const result = await processHtml(
+      dedent`<div>[@collapsed2025; @Nash1950; @collapsed2026]</div>`,
+      {
+        csl: 'apa',
+        suppressBibliography: true,
+        linkCitations: true,
+      },
+      collapsedBibliography
+    )
+    const expected = dedent`<div><span class="" id="citation--collapsed2025--nash1950--collapsed2026--1">(<a href="#bib-collapsed2025">Doe et al., 2025</a>, <a href="#bib-collapsed2026">2026</a>; <a href="#bib-nash1950">Nash, 1950</a>)</span></div>`
+    assert.is(result, expected)
+  }
+)
 
 rehypeCitationTest.run()

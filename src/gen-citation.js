@@ -117,7 +117,15 @@ export const genCitation = (
     } else {
       // Retrieve the items in the correct order and attach link each of them
       const refIds = entries.map((e) => e.id)
-      const results = getSortedRelevantRegistryItems(citeproc, refIds, citeproc.opt.sort_citations)
+      // registry.reflist is in bibliography order, which can differ from the order of a
+      // citation cluster (e.g. APA sorts a cluster by year). sortedItems follows the output.
+      const citation = citeproc.registry.citationreg.citationById[key]
+      const results =
+        citation && citation.sortedItems
+          ? citation.sortedItems
+              .map(([, entry]) => citeproc.registry.reflist.find((x) => x.id === entry.id))
+              .filter(Boolean)
+          : getSortedRelevantRegistryItems(citeproc, refIds, citeproc.opt.sort_citations)
       const output = []
       let str = citationText
 
@@ -125,12 +133,21 @@ export const genCitation = (
         // Need to compare author. If same just match on date.
         const id = item.id
         let citeMatch = item.ambig
-        // If author is the same as the previous, some styles like apa collapse the author
-        if (i > 0 && isSameAuthor(results[i - 1], item) && str.indexOf(citeMatch) === -1) {
-          // Just match on year
-          citeMatch = item.ref.issued.year.toString()
+        // If author is the same as the previous, some styles like apa collapse the author.
+        // Citeproc also collapses different author lists that render as the same label
+        // (e.g. "Doe et al."), so fall back to the year whenever the full text is missing.
+        if (i > 0 && str.indexOf(citeMatch) === -1 && item.ref.issued && item.ref.issued.year) {
+          const year = item.ref.issued.year.toString()
+          if (isSameAuthor(results[i - 1], item) || str.indexOf(year) !== -1) {
+            // Just match on year
+            citeMatch = year
+          }
         }
         const startPos = str.indexOf(citeMatch)
+        if (startPos === -1) {
+          // Leave the remaining text as it is rather than linking its last character
+          continue
+        }
         const [start, rest] = split(str, startPos)
         output.push(start) // Irrelevant parts
 
